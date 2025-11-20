@@ -17,17 +17,20 @@ export const useDatabaseStore = defineStore('database', {
     cursos: [],
     cargando: false,
     error: null,
-    unsubscribe: null // guarda la suscripción para poder detenerla si es necesario
+    unsubscribe: null
   }),
 
+  getters: {
+    totalCursos: (state) => state.cursos.length
+  },
+
   actions: {
-    // Escucha en tiempo real la colección de cursos
     async obtenerCursos() {
+      console.log("📡 database.js → obtenerCursos() ejecutándose…")
       try {
         this.cargando = true
         const q = query(collection(db, 'cursos'), orderBy('nombre', 'asc'))
 
-        // si ya hay una suscripción previa, la detenemos
         if (this.unsubscribe) {
           this.unsubscribe()
         }
@@ -35,17 +38,27 @@ export const useDatabaseStore = defineStore('database', {
         this.unsubscribe = onSnapshot(
           q,
           (snapshot) => {
-            this.cursos = snapshot.docs.map((doc) => ({
-              id: doc.id,
-              ...doc.data()
-            }))
+            this.cursos = snapshot.docs.map((docSnap) => {
+              const data = docSnap.data();
+
+              return {
+                id: docSnap.id,
+                ...data,
+                imagen: data.imagen ?? data.img ?? '',
+                costo: data.costo ?? data.precio ?? 0,
+                cupos: data.cupos ?? 0,
+                inscritos: data.inscritos ?? 0,
+                codigo: data.codigo ?? '',
+                estado: data.estado ?? false
+              };
+            });
             this.cargando = false
           },
           (error) => {
             console.error('Error al obtener cursos:', error)
             this.error = error
             this.cargando = false
-          }
+          },
         )
       } catch (e) {
         console.error('Error al conectar con Firestore:', e)
@@ -62,11 +75,16 @@ export const useDatabaseStore = defineStore('database', {
           nombre: curso.nombre,
           descripcion: curso.descripcion,
           duracion: curso.duracion,
+          imagen: curso.imagen,
+          cupos: curso.cupos,
+          inscritos: curso.inscritos,
+          costo: curso.costo,
+          codigo: curso.codigo,
           fechaCreacion: new Date()
         })
-        this.cargando = false
+        this.cargando = false;
       } catch (e) {
-        console.error('Error al agregar curso:', e)
+        console.error('Error al agregar el curso:', e)
         this.error = e
         this.cargando = false
       }
@@ -80,11 +98,16 @@ export const useDatabaseStore = defineStore('database', {
         await updateDoc(ref, {
           nombre: curso.nombre,
           descripcion: curso.descripcion,
-          duracion: curso.duracion
+          duracion: curso.duracion,
+          imagen: curso.imagen,
+          cupos: curso.cupos,
+          inscritos: curso.inscritos,
+          costo: curso.costo,
+          codigo: curso.codigo
         })
         this.cargando = false
       } catch (e) {
-        console.error('Error al actualizar curso:', e)
+        console.error('Error al actualizar el curso:', e)
         this.error = e
         this.cargando = false
       }
@@ -98,7 +121,7 @@ export const useDatabaseStore = defineStore('database', {
         await deleteDoc(ref)
         this.cargando = false
       } catch (e) {
-        console.error('Error al eliminar curso:', e)
+        console.error('Error al eliminar el curso:', e)
         this.error = e
         this.cargando = false
       }

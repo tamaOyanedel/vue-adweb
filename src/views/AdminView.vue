@@ -1,153 +1,217 @@
 <script setup>
-import { reactive, onMounted, onBeforeUnmount, ref } from 'vue'
-import { useDatabaseStore } from '@/stores/database'
-import { useUserStore } from '@/stores/user'
-import router from '@/router'
+import { reactive, onMounted, onBeforeUnmount, ref } from 'vue';
+import { useDatabaseStore } from '@/stores/database';
+import { useUserStore } from '@/stores/user';
+import { useModalStore } from '@/stores/modal';
+import CursoFormModal from '@/components/modals/CursoFormModal.vue';
+import router from '@/router';
 
-const dbStore = useDatabaseStore()
-const userStore = useUserStore()
+// Stores
+const dbStore = useDatabaseStore();
+const userStore = useUserStore();
+const modalStore = useModalStore();
 
-const curso = reactive({
-  nombre: '',
-  descripcion: '',
-  duracion: '',
-})
-const editando = ref(false)
-const idEditando = ref(null)
+// Estados para modales
+const showModalCrear = ref(false);
+const showModalEditar = ref(false);
+
+// Objeto reactivo del curso actual
+const cursoEditando = reactive({
+  id: null,
+  nombre: "",
+  descripcion: "",
+  duracion: "",
+  imagen: "",
+  cupos: 0,
+  inscritos: 0,
+  costo: 0,
+  codigo: "",
+});
 
 onMounted(() => {
-  // Si no es admin, redirige al Home
+  // Si no es admin, lo sacamos
   if (!userStore.user?.isAdmin) {
-    router.push('/')
-  } else {
-    dbStore.obtenerCursos()
+    router.push("/");
+    return;
   }
-})
+  dbStore.obtenerCursos();
+});
 
 onBeforeUnmount(() => {
-  dbStore.detenerEscucha()
-})
+  dbStore.detenerEscucha();
+});
 
-const guardarCurso = async () => {
-  if (editando.value) {
-    await dbStore.actualizarCurso(idEditando.value, curso)
-  } else {
-    await dbStore.agregarCurso(curso)
-  }
-  limpiarFormulario()
-}
 
-const editarCurso = (cursoData) => {
-  curso.nombre = cursoData.nombre
-  curso.descripcion = cursoData.descripcion
-  curso.duracion = cursoData.duracion
-  idEditando.value = cursoData.id
-  editando.value = true
-}
+const abrirModalCrear = () => {
+  Object.assign(cursoEditando, {
+    id: null,
+    nombre: "",
+    descripcion: "",
+    duracion: "",
+    imagen: "",
+    cupos: 0,
+    inscritos: 0,
+    costo: 0,
+    codigo: "",
+  });
+  showModalCrear.value = true;
+};
 
-const eliminarCurso = async (id) => {
-  if (confirm('¿Seguro que deseas eliminar este curso?')) {
-    await dbStore.eliminarCurso(id)
-  }
-}
+const abrirModalEditar = (curso) => {
+  Object.assign(cursoEditando, curso);
+  showModalEditar.value = true;
+};
 
-const cancelarEdicion = () => limpiarFormulario()
+const cerrarModales = () => {
+  showModalCrear.value = false;
+  showModalEditar.value = false;
+};
 
-const limpiarFormulario = () => {
-  curso.nombre = ''
-  curso.descripcion = ''
-  curso.duracion = ''
-  idEditando.value = null
-  editando.value = false
-}
+const crearCurso = async (curso) => {
+  await dbStore.agregarCurso(curso);
+
+  cerrarModales();
+
+  modalStore.openModal({
+    title: "¡Curso agregado!",
+    message: "El curso fue creado correctamente.",
+  });
+};
+
+const actualizarCurso = async (curso) => {
+  await dbStore.actualizarCurso(cursoEditando.id, curso);
+
+  cerrarModales();
+
+  modalStore.openModal({
+    title: "Curso actualizado",
+    message: "Los cambios fueron guardados correctamente.",
+  });
+};
+
+const eliminarCurso = async (id, nombre) => {
+  const ok = await modalStore.openModal({
+    title: "Eliminar curso",
+    message: `¿Estás seguro de eliminar el curso "${nombre}"? Esta acción no se puede deshacer.`,
+    confirmText: "Sí, borrar",
+    cancelText: "Cancelar",
+  });
+
+  if (!ok) return;
+
+  await dbStore.eliminarCurso(id);
+
+  modalStore.openModal({
+    title: "Curso eliminado",
+    message: "El curso fue eliminado correctamente.",
+  });
+};
 </script>
 
 <template>
   <div class="container py-4">
+
     <h2 class="text-center mb-4">Panel de Administración</h2>
 
-    <!-- Alerta -->
-    <div v-if="dbStore.error" class="alert alert-danger">
+    <!-- BOTÓN AGREGAR -->
+    <div class="d-flex justify-content-end mb-3">
+      <button class="btn btn-primary" @click="abrirModalCrear">
+        + Agregar curso
+      </button>
+    </div>
+
+    <!-- ALERTA DE ERROR -->
+    <div v-if="dbStore.error" class="alert alert-danger text-center">
       {{ dbStore.error }}
     </div>
 
-    <!-- Formulario de curso -->
-    <div class="card mb-4">
+    <!-- TABLA DE CURSOS -->
+    <div class="card shadow-sm">
       <div class="card-body">
-        <h5 class="card-title">{{ editando ? 'Editar curso' : 'Agregar nuevo curso' }}</h5>
+        <h5 class="card-title mb-3">
+          Listado de cursos ({{ dbStore.cursos.length }})
+        </h5>
 
-        <form @submit.prevent="guardarCurso">
-          <div class="mb-3">
-            <label class="form-label">Nombre del curso</label>
-            <input v-model="curso.nombre" type="text" class="form-control" required />
-          </div>
+        <div class="table-responsive">
+          <table class="table table-striped align-middle">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Código</th>
+                <th>Cupos</th>
+                <th>Inscritos</th>
+                <th>Duración</th>
+                <th>Costo</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
 
-          <div class="mb-3">
-            <label class="form-label">Descripción</label>
-            <textarea v-model="curso.descripcion" class="form-control" rows="2" required></textarea>
-          </div>
+            <tbody>
+              <tr v-for="curso in dbStore.cursos" :key="curso.id">
+                <td>{{ curso.nombre }}</td>
+                <td>{{ curso.codigo }}</td>
+                <td>{{ curso.cupos }}</td>
+                <td>{{ curso.inscritos }}</td>
+                <td>{{ curso.duracion }}</td>
+                <td>
+                  ${{ Number(curso.costo).toLocaleString('es-CL') }}
+                </td>
 
-          <div class="mb-3">
-            <label class="form-label">Duración</label>
-            <input v-model="curso.duracion" type="text" class="form-control" required />
-          </div>
+                <td>
+                  <!-- BOTÓN EDITAR -->
+                  <button
+                    class="btn btn-sm btn-outline-primary me-2"
+                    @click="abrirModalEditar(curso)"
+                  >
+                    Editar
+                  </button>
 
-          <div class="d-flex justify-content-between">
-            <button type="submit" class="btn btn-primary">
-              {{ editando ? 'Actualizar' : 'Agregar' }}
-            </button>
-            <button
-              v-if="editando"
-              type="button"
-              class="btn btn-secondary"
-              @click="cancelarEdicion"
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
+                  <!-- BOTÓN ELIMINAR -->
+                  <button
+                    class="btn btn-sm btn-outline-danger"
+                    @click="eliminarCurso(curso.id, curso.nombre)"
+                  >
+                    Eliminar
+                  </button>
+                </td>
+              </tr>
+
+              <tr v-if="!dbStore.cursos.length && !dbStore.cargando">
+                <td colspan="7" class="text-center text-muted p-3">
+                  No hay cursos registrados.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- LOADING -->
+        <div v-if="dbStore.cargando" class="text-center my-3">
+          <div class="spinner-border text-primary"></div>
+        </div>
       </div>
     </div>
 
-    <!-- Tabla de cursos -->
-    <div class="table-responsive">
-      <table class="table table-striped align-middle">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>Descripción</th>
-            <th>Duración</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="curso in dbStore.cursos" :key="curso.id">
-            <td>{{ curso.nombre }}</td>
-            <td>{{ curso.descripcion }}</td>
-            <td>{{ curso.duracion }}</td>
-            <td>
-              <button
-                class="btn btn-sm btn-outline-primary me-2"
-                @click="editarCurso(curso)"
-              >
-                Editar
-              </button>
-              <button
-                class="btn btn-sm btn-outline-danger"
-                @click="eliminarCurso(curso.id)"
-              >
-                Eliminar
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <!-- MODAL: CREAR CURSO -->
+    <CursoFormModal
+      :show="showModalCrear"
+      modo="crear"
+      :curso="cursoEditando"
+      @close="cerrarModales"
+      @submit="crearCurso"
+    />
 
-    <div v-if="dbStore.cargando" class="text-center my-4">
-      <div class="spinner-border text-primary" role="status"></div>
-    </div>
+    <!-- MODAL: EDITAR CURSO -->
+    <CursoFormModal
+      :show="showModalEditar"
+      modo="editar"
+      :curso="cursoEditando"
+      @close="cerrarModales"
+      @submit="actualizarCurso"
+    />
+
   </div>
+
 </template>
 
 <style scoped>

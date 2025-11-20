@@ -8,8 +8,15 @@ import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap/dist/js/bootstrap.bundle.min.js'
 
 import './fireBaseConfig'
+import { useUserStore } from './stores/user'
 
 const app = createApp(App)
-app.use(createPinia())
+const pinia = createPinia()
+
+app.use(pinia)
 app.use(router)
+
+const userStore = useUserStore()
+userStore.initAuthListener()
+
 app.mount('#app')
