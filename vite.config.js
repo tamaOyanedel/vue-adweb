@@ -21,4 +21,5 @@ export default defineConfig({
     sourcemap: true, // Útil para depuración
     outDir: 'dist',
   },
+  base: '/'
 })
